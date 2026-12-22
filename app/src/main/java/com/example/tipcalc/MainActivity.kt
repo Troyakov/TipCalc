@@ -19,6 +19,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.tipcalc.ui.theme.TipCalcTheme
+import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -43,12 +45,52 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+// Отдельные функции расчётов (требование лабы)
+fun calculateTip(orderAmount: Double, tipPercent: Int): Double {
+    return orderAmount * tipPercent / 100.0
+}
+
+fun calculateDiscountPercent(dishCount: Int): Int {
+    return when {
+        dishCount <= 0 -> 0
+        dishCount in 1..2 -> 3
+        dishCount in 3..5 -> 5
+        dishCount in 6..10 -> 7
+        else -> 10
+    }
+}
+
+fun calculateDiscountAmount(orderAmount: Double, dishCount: Int): Double {
+    val percent = calculateDiscountPercent(dishCount)
+    return orderAmount * percent / 100.0
+}
+
+fun calculateTotal(orderAmount: Double, dishCount: Int, tipPercent: Int): Double {
+    val tip = calculateTip(orderAmount, tipPercent)
+    val discount = calculateDiscountAmount(orderAmount, dishCount)
+    return orderAmount + tip - discount
+}
+
 @Composable
 fun DemoScreen(modifier: Modifier = Modifier) {
     var orderAmount by remember { mutableStateOf("") }
     var dishCount by remember { mutableStateOf("") }
     var tipPercent by remember { mutableStateOf(0f) }
     var resultText by remember { mutableStateOf("0.00") }
+    var showTotal by remember { mutableStateOf(false) }
+
+    val amountValue = orderAmount.toDoubleOrNull() ?: 0.0
+    val dishValue = dishCount.toIntOrNull() ?: 0
+    val tipValue = tipPercent.roundToInt()
+    val selectedDiscount = calculateDiscountPercent(dishValue)
+
+    LaunchedEffect(orderAmount, dishCount, tipPercent, showTotal) {
+        resultText = if (showTotal) {
+            "Итого: %.2f".format(calculateTotal(amountValue, dishValue, tipValue))
+        } else {
+            "Скидка: %.2f".format(calculateDiscountAmount(amountValue, dishValue))
+        }
+    }
 
     Column(
         modifier = modifier
@@ -62,7 +104,10 @@ fun DemoScreen(modifier: Modifier = Modifier) {
             Text("Сумма заказа:", modifier = Modifier.padding(end = 8.dp))
             OutlinedTextField(
                 value = orderAmount,
-                onValueChange = { orderAmount = it },
+                onValueChange = {
+                    orderAmount = it
+                    showTotal = false
+                },
                 modifier = Modifier.weight(1f),
                 singleLine = true
             )
@@ -77,7 +122,10 @@ fun DemoScreen(modifier: Modifier = Modifier) {
             Text("Количество блюд:", modifier = Modifier.padding(end = 8.dp))
             OutlinedTextField(
                 value = dishCount,
-                onValueChange = { dishCount = it },
+                onValueChange = {
+                    dishCount = it
+                    showTotal = false
+                },
                 modifier = Modifier.weight(1f),
                 singleLine = true
             )
@@ -85,10 +133,13 @@ fun DemoScreen(modifier: Modifier = Modifier) {
 
         Spacer(modifier = Modifier.height(24.dp))
 
-        Text("Чаевые:")
+        Text("Чаевые: $tipValue%")
         Slider(
             value = tipPercent,
-            onValueChange = { tipPercent = it },
+            onValueChange = {
+                tipPercent = it
+                showTotal = false
+            },
             valueRange = 0f..25f,
             steps = 4
         )
@@ -104,7 +155,6 @@ fun DemoScreen(modifier: Modifier = Modifier) {
 
         Text("Скидка:")
         val discounts = listOf(3, 5, 7, 10)
-        val selectedDiscount = 3
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceAround
@@ -126,14 +176,14 @@ fun DemoScreen(modifier: Modifier = Modifier) {
             value = resultText,
             onValueChange = {},
             readOnly = true,
-            label = { Text("Скидка") },
+            label = { Text(if (showTotal) "Итого" else "Скидка") },
             modifier = Modifier.fillMaxWidth()
         )
 
         Spacer(modifier = Modifier.height(16.dp))
 
         Button(
-            onClick = { },
+            onClick = { showTotal = true },
             modifier = Modifier.align(Alignment.CenterHorizontally)
         ) {
             Text("Итого")

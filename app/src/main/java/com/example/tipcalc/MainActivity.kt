@@ -17,18 +17,22 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.tipcalc.ui.theme.TipCalcTheme
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
@@ -37,15 +41,21 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             TipCalcTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    DemoScreen(modifier = Modifier.padding(innerPadding))
+                val snackbarHostState = remember { SnackbarHostState() }
+                Scaffold(
+                    modifier = Modifier.fillMaxSize(),
+                    snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
+                ) { innerPadding ->
+                    DemoScreen(
+                        snackbarHostState = snackbarHostState,
+                        modifier = Modifier.padding(innerPadding)
+                    )
                 }
             }
         }
     }
 }
 
-// Отдельные функции расчётов (требование лабы)
 fun calculateTip(orderAmount: Double, tipPercent: Int): Double {
     return orderAmount * tipPercent / 100.0
 }
@@ -72,12 +82,17 @@ fun calculateTotal(orderAmount: Double, dishCount: Int, tipPercent: Int): Double
 }
 
 @Composable
-fun DemoScreen(modifier: Modifier = Modifier) {
+fun DemoScreen(
+    snackbarHostState: SnackbarHostState,
+    modifier: Modifier = Modifier
+) {
     var orderAmount by remember { mutableStateOf("") }
     var dishCount by remember { mutableStateOf("") }
     var tipPercent by remember { mutableStateOf(0f) }
     var resultText by remember { mutableStateOf("0.00") }
     var showTotal by remember { mutableStateOf(false) }
+
+    val scope = rememberCoroutineScope()
 
     val amountValue = orderAmount.toDoubleOrNull() ?: 0.0
     val dishValue = dishCount.toIntOrNull() ?: 0
@@ -136,9 +151,16 @@ fun DemoScreen(modifier: Modifier = Modifier) {
         Text("Чаевые: $tipValue%")
         Slider(
             value = tipPercent,
-            onValueChange = {
-                tipPercent = it
+            onValueChange = { newValue ->
+                val snapped = (newValue / 5f).roundToInt() * 5
+                tipPercent = snapped.toFloat()
                 showTotal = false
+
+                val tipAmount = calculateTip(amountValue, snapped)
+                scope.launch {
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    snackbarHostState.showSnackbar("Чаевые: %.2f".format(tipAmount))
+                }
             },
             valueRange = 0f..25f,
             steps = 4
@@ -195,6 +217,7 @@ fun DemoScreen(modifier: Modifier = Modifier) {
 @Composable
 fun DemoScreenPreview() {
     TipCalcTheme {
-        DemoScreen()
+        val hostState = remember { SnackbarHostState() }
+        DemoScreen(snackbarHostState = hostState)
     }
 }
